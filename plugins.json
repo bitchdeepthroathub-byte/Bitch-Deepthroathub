@@ -1,16 +1,16 @@
 [
-    {
-        "url": "https://raw.githubusercontent.com/bitchdeepthroathub-byte/Bitch-Deepthroathub/builds/Bitch-Deepthroathub.cs3",
-        "status": 3,
-        "version": -1,
-        "name": "Bitch-Deepthroathub",
-        "internalName": "Bitch-Deepthroathub",
-        "authors": [
-            "bitchdeepthroathub-byte"
-        ],
-        "fileSize": 20124,
-        "repositoryUrl": "https://github.com/bitchdeepthroathub-byte/Bitch-Deepthroathub",
-        "apiVersion": 1,
-        "fileHash": "sha256-ac9386e5f80840eb28f6ac0efdb0c846f6880cca0863676663658ea5ecb75275"
-    }
+  {
+    "url": "https://raw.githubusercontent.com/bitchdeepthroathub-byte/Bitch-Deepthroathub/builds/Bitch-Deepthroathub.cs3",
+    "status": 3,
+    "version": 3,
+    "name": "Bitch-Deepthroathub",
+    "internalName": "Bitch-Deepthroathub",
+    "authors": [
+      "bitchdeepthroathub-byte"
+    ],
+    "fileSize": 20124,
+    "repositoryUrl": "https://github.com/bitchdeepthroathub-byte/Bitch-Deepthroathub",
+    "apiVersion": 1,
+    "fileHash": "sha256-ac9386e5f80840eb28f6ac0efdb0c846f6880cca0863676663658ea5ecb75275"
+  }
 ]
