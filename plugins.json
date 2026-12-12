@@ -1,0 +1,19 @@
+[
+  {
+    "status": 1,
+    "apiVersion": 1,
+    "version": 1,
+    "requiresResources": false,
+    "name": "Bitch-Deepthroathub",
+    "internalName": "BitchDeepthroatHubProvider",
+    "description": "Multi-source provider (20m+ duration, 720p+ quality)",
+    "authors": [
+      "bitchdeepthroathub-byte"
+    ],
+    "url": "https://raw.githubusercontent.com/bitchdeepthroathub-byte/Bitch-Deepthroathub/main/build/outputs/cs3/Bitch-Deepthroathub.cs3",
+    "tvTypes": [
+      "NSFW"
+    ],
+    "language": "en"
+  }
+]
