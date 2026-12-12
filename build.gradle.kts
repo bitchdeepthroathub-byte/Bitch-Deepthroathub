@@ -108,7 +108,7 @@ dependencies {
     implementation("org.jspecify:jspecify:1.0.0")
 }
 
-tasks.register("makePluginsJson") {
+tasks.matching { it.name == "makePluginsJson" }.configureEach {
     dependsOn("make")
     doLast {
         val cs3File = layout.buildDirectory.asFile.get()
