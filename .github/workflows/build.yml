@@ -1,33 +1,77 @@
-name: Build CloudStream Extension
+name: Build
+
+concurrency:
+  group: "build"
+  cancel-in-progress: true
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - '*.md'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          path: "src"
+
+      - name: Checkout or init builds branch
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/builds"
+          if git ls-remote --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" builds | grep -q builds; then
+            git clone --depth 1 --branch builds "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_WORKSPACE/builds"
+          else
+            cd "$GITHUB_WORKSPACE/builds"
+            git init -b builds
+            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          fi
+
+      - name: Clean old builds
+        run: rm -f "$GITHUB_WORKSPACE/builds"/*.cs3
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: "temurin"
           java-version: 17
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
 
-      - name: Build extension outputs
-        run: gradle assembleDebug make --stacktrace
+      - name: Build Plugins
+        run: |
+          cd "$GITHUB_WORKSPACE/src"
+          chmod +x gradlew
+          ./gradlew make makePluginsJson
+          cp **/build/*.cs3 "$GITHUB_WORKSPACE/builds/" || true
+          cp build/plugins.json "$GITHUB_WORKSPACE/builds/" || true
 
-      - name: Upload build outputs artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: cloudstream-build-outputs
-          path: build/outputs/
+          path: builds/
+
+      - name: Push builds
+        run: |
+          cd "$GITHUB_WORKSPACE/builds"
+          git config --local user.email "actions@github.com"
+          git config --local user.name "GitHub Actions"
+          git add .
+          if ! git diff --staged --quiet; then
+            git commit -m "Build $GITHUB_SHA"
+            git push --force origin builds
+          fi
           
