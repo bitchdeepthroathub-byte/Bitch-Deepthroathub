@@ -107,6 +107,4 @@ dependencies {
     implementation("org.jspecify:jspecify:1.0.0")
 }
 
-tasks.register<Delete>("clean") {
-    delete(rootProject.layout.buildDirectory)
-}
+
