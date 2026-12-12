@@ -53,8 +53,8 @@ jobs:
         run: |
           cd "$GITHUB_WORKSPACE/src"
           gradle make makePluginsJson --stacktrace
-          cp **/build/*.cs3 "$GITHUB_WORKSPACE/builds/" || true
-          cp build/plugins.json "$GITHUB_WORKSPACE/builds/" || true
+          find "$GITHUB_WORKSPACE/src" -name "*.cs3" -exec cp -v {} "$GITHUB_WORKSPACE/builds/" \;
+          cp -v build/plugins.json "$GITHUB_WORKSPACE/builds/" 2>/dev/null || find "$GITHUB_WORKSPACE/src" -name "plugins.json" -exec cp -v {} "$GITHUB_WORKSPACE/builds/" \;
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
