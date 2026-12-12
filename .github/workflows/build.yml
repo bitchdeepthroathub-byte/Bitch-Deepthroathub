@@ -5,9 +5,6 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,27 +15,19 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: "17"
-          distribution: "temurin"
+          distribution: temurin
+          java-version: 17
 
       - name: Setup Gradle
-        uses: gradle/gradle-build-action@v3
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Build extension jars and cs3
-        run: gradle assembleDebug make
+      - name: Build extension outputs
+        run: gradle assembleDebug make --stacktrace
 
-      - name: Collect build outputs
-        run: |
-          mkdir -p dist
-          find . -type f \( -name "*.cs3" -o -name "repo.json" -o -name "plugins.json" \) -not -path "./dist/*" -exec cp {} dist/ \;
-          ls -la dist/
-
-      - name: Publish release assets
-        uses: softprops/action-gh-release@v2
+      - name: Upload build outputs artifact
+        uses: actions/upload-artifact@v4
+        if: always()
         with:
-          tag_name: latest
-          name: Latest Build
-          files: dist/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: cloudstream-build-outputs
+          path: build/outputs/
           
