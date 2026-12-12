@@ -4,6 +4,7 @@ import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.kotlin.dsl.register
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+import java.security.MessageDigest
 
 buildscript {
     repositories {
@@ -107,4 +108,59 @@ dependencies {
     implementation("org.jspecify:jspecify:1.0.0")
 }
 
+tasks.register("makePluginsJson") {
+    dependsOn("make")
+    doLast {
+        val cs3File = layout.buildDirectory.asFile.get()
+            .walkTopDown()
+            .firstOrNull { it.isFile && it.extension == "cs3" }
+            ?: throw GradleException("No .cs3 file found under build directory.")
 
+        val bytes = cs3File.readBytes()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sha256Hex = digest.joinToString("") { "%02x".format(it) }
+        val fileHashValue = "sha256-$sha256Hex"
+        val fileSizeValue = bytes.size
+
+        val pluginName = cs3File.nameWithoutExtension
+        val repoUrl = "https://github.com/bitchdeepthroathub-byte/Bitch-Deepthroathub"
+        val cs3RawUrl = "https://raw.githubusercontent.com/bitchdeepthroathub-byte/Bitch-Deepthroathub/builds/${cs3File.name}"
+
+        val rootPluginsFile = file("plugins.json")
+        var currentVersion = 1
+
+        if (rootPluginsFile.exists()) {
+            val existingText = rootPluginsFile.readText()
+            val versionMatch = Regex("\"version\"\\s*:\\s*(\\d+)").find(existingText)
+            if (versionMatch != null) {
+                currentVersion = versionMatch.groupValues[1].toInt() + 1
+            }
+        }
+
+        val jsonContent = """
+[
+  {
+    "url": "$cs3RawUrl",
+    "status": 3,
+    "version": $currentVersion,
+    "name": "$pluginName",
+    "internalName": "$pluginName",
+    "authors": [
+      "bitchdeepthroathub-byte"
+    ],
+    "fileSize": $fileSizeValue,
+    "repositoryUrl": "$repoUrl",
+    "apiVersion": 1,
+    "fileHash": "$fileHashValue"
+  }
+]
+""".trimIndent() + "\n"
+
+        rootPluginsFile.writeText(jsonContent)
+        val buildPluginsFile = layout.buildDirectory.file("plugins.json").get().asFile
+        buildPluginsFile.parentFile.mkdirs()
+        buildPluginsFile.writeText(jsonContent)
+
+        println("Updated plugins.json -> version=$currentVersion, fileSize=$fileSizeValue, fileHash=$fileHashValue")
+    }
+}
