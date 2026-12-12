@@ -28,12 +28,11 @@ jobs:
       - name: Checkout or init builds branch
         run: |
           mkdir -p "$GITHUB_WORKSPACE/builds"
-          if git ls-remote --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" builds | grep -q builds; then
-            git clone --depth 1 --branch builds "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_WORKSPACE/builds"
+          if git ls-remote --heads "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/$GITHUB_REPOSITORY.git" builds | grep -q builds; then
+            git clone --depth 1 --branch builds "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/$GITHUB_REPOSITORY.git" "$GITHUB_WORKSPACE/builds"
           else
             cd "$GITHUB_WORKSPACE/builds"
             git init -b builds
-            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           fi
 
       - name: Clean old builds
@@ -71,6 +70,6 @@ jobs:
           git add .
           if ! git diff --staged --quiet; then
             git commit -m "Build $GITHUB_SHA"
-            git push --force origin builds
+            git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/$GITHUB_REPOSITORY.git" HEAD:builds
           fi
           
