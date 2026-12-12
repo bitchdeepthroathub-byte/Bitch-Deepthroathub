@@ -12,8 +12,8 @@ class BitchDeepthroatHubProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.NSFW)
 
     private val minDurationSeconds = 1200 // 20 minutes
-    private val minQualityHeight = 720 // 720p aur usse upar (1080p ke liye 1080 karein)
-    private val allowUnknownQuality = true // Agar URL se quality clear na ho to skip na karein
+    private val minQualityHeight = 720
+    private val allowUnknownQuality = true
 
     private data class SiteSource(
         val id: String,
@@ -31,7 +31,7 @@ class BitchDeepthroatHubProvider : MainAPI() {
             baseUrl = "https://topvid.tv",
             homePath = "/",
             searchTemplate = "https://topvid.tv/?s=%s",
-            cardSelector = "article, .video-item, .thumb, .item"
+            cardSelector = "article, .video-item, .thumb, .item, .video"
         ),
         SiteSource(
             id = "pxppink",
@@ -39,7 +39,7 @@ class BitchDeepthroatHubProvider : MainAPI() {
             baseUrl = "https://pxp.pink",
             homePath = "/",
             searchTemplate = "https://pxp.pink/?s=%s",
-            cardSelector = "article, .video-item, .thumb, .item"
+            cardSelector = "article, .video-item, .thumb, .item, .video"
         ),
         SiteSource(
             id = "helloporn",
@@ -47,7 +47,7 @@ class BitchDeepthroatHubProvider : MainAPI() {
             baseUrl = "https://helloporn.com",
             homePath = "/",
             searchTemplate = "https://helloporn.com/?s=%s",
-            cardSelector = "article, .video-item, .thumb, .item"
+            cardSelector = "article, .video-item, .thumb, .item, .video"
         ),
         SiteSource(
             id = "dinotube",
@@ -55,7 +55,7 @@ class BitchDeepthroatHubProvider : MainAPI() {
             baseUrl = "https://www.dinotube.com",
             homePath = "/",
             searchTemplate = "https://www.dinotube.com/?s=%s",
-            cardSelector = "article, .video-item, .thumb, .item"
+            cardSelector = "article, .video-item, .thumb, .item, .video"
         ),
         SiteSource(
             id = "eporner",
@@ -86,7 +86,6 @@ class BitchDeepthroatHubProvider : MainAPI() {
         }
     }
 
-    // Stream URL aur aas-paas ke text se height (jaise 720, 1080, 2160) nikalna
     private fun detectQualityHeight(url: String, contextText: String): Int? {
         val combined = "$url $contextText".lowercase()
         if (Regex("""\b(2160p|4k|uhd)\b""").containsMatchIn(combined)) return 2160
@@ -125,35 +124,37 @@ class BitchDeepthroatHubProvider : MainAPI() {
     private fun Element.toSearchResponse(source: SiteSource): SearchResponse? {
         val anchor = this.selectFirst("a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
-        val title = anchor.attr("title").ifBlank {
-            this.selectFirst("h2, h3, .title, .video-title")?.text() ?: anchor.text()
+        val rawTitle = anchor.attr("title").ifBlank {
+            this.selectFirst("h2, h3, h4, .title, .video-title, .name")?.text()
+                ?: this.selectFirst("img")?.attr("alt")
+                ?: anchor.text()
         }.trim()
-        if (title.isBlank()) return null
+        if (rawTitle.isBlank()) return null
 
         val durationText = this.selectFirst(
             ".duration, .time, .video-duration, span[class*=duration], span[class*=time]"
-        )?.text() ?: this.text()
+        )?.text()
         val seconds = parseDurationSeconds(durationText)
         if (seconds != null && seconds < minDurationSeconds) return null
 
         val posterUrl = fixUrlNull(
             this.selectFirst("img")?.attr("data-src")?.ifBlank { null }
+                ?: this.selectFirst("img")?.attr("data-original")?.ifBlank { null }
                 ?: this.selectFirst("img")?.attr("src")
         )
 
-        return newMovieSearchResponse("${source.id.uppercase()}: $title", href, TvType.NSFW) {
+        return newMovieSearchResponse("${source.id.uppercase()}: $rawTitle", href, TvType.NSFW) {
             this.posterUrl = posterUrl
         }
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val lists = mutableListOf<HomePageList>()
-        var anyNext = false
 
         for (source in sources) {
             val url = buildPageUrl(source, page)
             val doc = runCatching {
-                app.get(url, referer = "${source.baseUrl}/").document
+                app.get(url, referer = "${source.baseUrl}/", timeout = 15).document
             }.getOrNull() ?: continue
 
             val items = doc.select(source.cardSelector)
@@ -162,11 +163,10 @@ class BitchDeepthroatHubProvider : MainAPI() {
 
             if (items.isNotEmpty()) {
                 lists.add(HomePageList(source.label, items, isHorizontalImages = true))
-                anyNext = true
             }
         }
 
-        return newHomePageResponse(list = lists, hasNext = anyNext)
+        return newHomePageResponse(list = lists, hasNext = lists.isNotEmpty())
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
@@ -179,7 +179,7 @@ class BitchDeepthroatHubProvider : MainAPI() {
             }
             val searchUrl = String.format(source.searchTemplate, encodedQuery)
             val doc = runCatching {
-                app.get(searchUrl, referer = "${source.baseUrl}/").document
+                app.get(searchUrl, referer = "${source.baseUrl}/", timeout = 15).document
             }.getOrNull() ?: continue
 
             val items = doc.select(source.cardSelector)
@@ -190,17 +190,22 @@ class BitchDeepthroatHubProvider : MainAPI() {
     }
 
     private fun detectSourceForUrl(url: String): SiteSource {
-        return sources.firstOrNull { url.contains(it.baseUrl.removePrefix("https://").removePrefix("http://"), ignoreCase = true) }
-            ?: sources.first()
+        return sources.firstOrNull {
+            url.contains(it.baseUrl.removePrefix("https://").removePrefix("http://"), ignoreCase = true)
+        } ?: sources.first()
     }
 
     override suspend fun load(url: String): LoadResponse {
         val source = detectSourceForUrl(url)
-        val doc = app.get(url, referer = "${source.baseUrl}/").document
+        val doc = app.get(url, referer = "${source.baseUrl}/", timeout = 15).document
         val title = doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
-            ?: doc.selectFirst("h1")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
             ?: "${source.id.uppercase()} Video"
-        val poster = fixUrlNull(doc.selectFirst("meta[property=og:image]")?.attr("content"))
+        val poster = fixUrlNull(
+            doc.selectFirst("meta[property=og:image]")?.attr("content")
+                ?: doc.selectFirst("video")?.attr("poster")
+        )
 
         return newMovieLoadResponse(title, url, TvType.NSFW, url) {
             this.posterUrl = poster
@@ -215,27 +220,38 @@ class BitchDeepthroatHubProvider : MainAPI() {
     ): Boolean {
         val source = detectSourceForUrl(data)
         val refererUrl = "${source.baseUrl}/"
-        val pageHtml = app.get(data, referer = refererUrl).text
+        val response = app.get(data, referer = refererUrl, timeout = 15)
+        val pageHtml = response.text
+        val doc = response.document
         var found = false
 
         val candidateStreams = mutableListOf<Pair<String, ExtractorLinkType>>()
 
+        doc.select("video source[src], video[src]")
+            .mapNotNull { fixUrlNull(it.attr("src")) }
+            .forEach { src ->
+                val type = if (src.contains(".m3u8", ignoreCase = true)) {
+                    ExtractorLinkType.M3U8
+                } else {
+                    ExtractorLinkType.VIDEO
+                }
+                candidateStreams.add(src to type)
+            }
+
         Regex("""https?://[^\s"'<>\\]+\.m3u8[^\s"'<>\\]*""")
             .findAll(pageHtml)
             .map { it.value.replace("\\/", "/") }
-            .distinct()
             .forEach { candidateStreams.add(it to ExtractorLinkType.M3U8) }
 
         Regex("""https?://[^\s"'<>\\]+\.mp4[^\s"'<>\\]*""")
             .findAll(pageHtml)
             .map { it.value.replace("\\/", "/") }
-            .distinct()
             .forEach { candidateStreams.add(it to ExtractorLinkType.VIDEO) }
 
-        for ((streamUrl, linkType) in candidateStreams) {
+        for ((streamUrl, linkType) in candidateStreams.distinctBy { it.first }) {
             val height = detectQualityHeight(streamUrl, pageHtml)
             if (height != null && height < minQualityHeight) {
-                continue // 720p se kam quality wale links skip
+                continue
             }
             if (height == null && !allowUnknownQuality) {
                 continue
@@ -256,6 +272,22 @@ class BitchDeepthroatHubProvider : MainAPI() {
                 }
             )
             found = true
+        }
+
+        if (!found) {
+            val embedUrls = doc.select("iframe[src]")
+                .mapNotNull { fixUrlNull(it.attr("src")) }
+                .distinct()
+
+            for (embedUrl in embedUrls) {
+                val loaded = runCatching {
+                    loadExtractor(embedUrl, refererUrl, subtitleCallback) { link ->
+                        callback.invoke(link)
+                        found = true
+                    }
+                }.getOrDefault(false)
+                if (loaded) found = true
+            }
         }
 
         return found
